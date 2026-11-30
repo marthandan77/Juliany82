@@ -25,6 +25,7 @@ class ForecastLedger:
         self.directory = Path(directory)
         self.forecasts_path = self.directory / "forecasts.jsonl"
         self.outcomes_path = self.directory / "outcomes.jsonl"
+        self.price_snapshot_path = self.directory / "latest-price.json"
         self.supabase_url = (
             supabase_url or os.getenv("SUPABASE_URL", DEFAULT_SUPABASE_URL)
         ).rstrip("/")
@@ -47,6 +48,45 @@ class ForecastLedger:
         if self.use_supabase:
             return self._remote_read("outcomes")
         return self._read(self.outcomes_path)
+
+    def save_price_snapshot(self, snapshot: dict[str, Any]) -> None:
+        """Persist the latest completed daily close and its source timestamp."""
+        record = {
+            "instrument": str(snapshot["instrument"]),
+            "session_date": str(snapshot["session_date"]),
+            "close": float(snapshot["close"]),
+            "provider": str(snapshot["provider"]),
+            "retrieved_at": str(snapshot["retrieved_at"]),
+            "source_url": str(snapshot["source_url"]),
+            "content_sha256": str(snapshot["content_sha256"]),
+        }
+        if self.use_supabase:
+            self._request(
+                "market_snapshots", query=urlencode({"on_conflict": "instrument"}),
+                method="POST", body=[record],
+                prefer="resolution=merge-duplicates,return=minimal",
+            )
+            return
+
+        temporary = self.price_snapshot_path.with_suffix(".json.tmp")
+        temporary.write_text(
+            json.dumps(record, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8"
+        )
+        temporary.replace(self.price_snapshot_path)
+
+    def latest_price_snapshot(self, instrument: str = "UNG") -> dict[str, Any] | None:
+        """Load the last persisted price snapshot for an instrument."""
+        if self.use_supabase:
+            query = urlencode({
+                "select": "instrument,session_date,close,provider,retrieved_at,source_url,content_sha256",
+                "instrument": f"eq.{instrument}", "limit": 1,
+            })
+            rows = json.loads(self._request("market_snapshots", query=query) or b"[]")
+            return rows[0] if rows else None
+
+        if not self.price_snapshot_path.exists():
+            return None
+        return json.loads(self.price_snapshot_path.read_text(encoding="utf-8"))
 
     def _request(self, table: str, *, query: str = "", method: str = "GET",
                  body: list[dict[str, Any]] | None = None, prefer: str = "") -> bytes:

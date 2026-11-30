@@ -22,7 +22,7 @@ from juliany82.feed_status import (
     describe_price_feed,
     unavailable_feed,
 )
-from juliany82.providers import fetch_nasdaq_ung
+from juliany82.providers import fetch_alpaca_ung, fetch_nasdaq_ung
 from juliany82.rolling import generate_rolling_forecasts
 from juliany82.scorecards import build_scorecards, is_comparable_outcome
 from juliany82.news import fetch_ung_news
@@ -37,6 +37,17 @@ def make_ledger() -> ForecastLedger:
     except Exception:
         key, url = "", DEFAULT_SUPABASE_URL
     return ForecastLedger(supabase_url=url, supabase_key=key)
+
+def alpaca_settings() -> tuple[str, str, str]:
+    """Read optional Alpaca fallback credentials from server-side Streamlit secrets."""
+    try:
+        config = st.secrets.get("alpaca", {})
+        api_key = config.get("api_key") or st.secrets.get("ALPACA_API_KEY", "")
+        secret_key = config.get("secret_key") or st.secrets.get("ALPACA_SECRET_KEY", "")
+        feed = config.get("feed") or st.secrets.get("ALPACA_DATA_FEED", "iex")
+    except Exception:
+        return "", "", "iex"
+    return str(api_key), str(secret_key), str(feed).lower()
 
 st.set_page_config(page_title="UNG Range Desk", page_icon="NG", layout="wide")
 
@@ -79,6 +90,14 @@ if ledger.use_supabase:
 else:
     st.warning("Forecast history is using local files and may not persist on hosted Streamlit. Add the Supabase service role key to Streamlit secrets to enable shared storage.")
 
+if "latest_price_snapshot" not in st.session_state:
+    try:
+        st.session_state["latest_price_snapshot"] = ledger.latest_price_snapshot("UNG")
+        st.session_state["price_snapshot_storage_error"] = None
+    except Exception as snapshot_exc:
+        st.session_state["latest_price_snapshot"] = None
+        st.session_state["price_snapshot_storage_error"] = f"{type(snapshot_exc).__name__}: {snapshot_exc}"
+
 run_report_path = Path("data/ledger/latest-run.json")
 persisted_report = {}
 if run_report_path.exists():
@@ -97,14 +116,56 @@ st.info(
     "Their forecasts are research outputs, "
     "not trade recommendations."
 )
-if st.button("Scan", type="primary", use_container_width=True):
+provider_column, scan_column = st.columns([1, 1])
+selected_price_provider = provider_column.selectbox(
+    "Price data source for this scan",
+    options=("Nasdaq", "Alpaca"),
+    key="selected_price_provider",
+    help="Choose which provider supplies the UNG daily price history for this scan.",
+)
+if scan_column.button("Scan", type="primary", use_container_width=True):
     with st.spinner("Scanning configured feeds, scoring completed forecasts, and updating models..."):
+        price_refreshed_this_scan = False
         try:
-            fetched = fetch_nasdaq_ung()
-            agreement = "UNG daily OHLCV fetched from Nasdaq; no second provider configured."
-            provider_status = "NASDAQ"
+            if selected_price_provider == "Nasdaq":
+                fetched = fetch_nasdaq_ung()
+            else:
+                alpaca_api_key, alpaca_secret_key, alpaca_feed = alpaca_settings()
+                fetched = fetch_alpaca_ung(
+                    alpaca_api_key, alpaca_secret_key, feed=alpaca_feed
+                )
+            latest_bar = fetched.frame.iloc[-1]
+            price_snapshot = {
+                "instrument": "UNG",
+                "session_date": fetched.frame.index[-1].date().isoformat(),
+                "close": float(latest_bar["close"]),
+                "provider": fetched.snapshot.provider,
+                "retrieved_at": fetched.snapshot.retrieved_at.isoformat(),
+                "source_url": fetched.snapshot.source_url,
+                "content_sha256": fetched.snapshot.content_sha256,
+            }
+            # Update this session as soon as the price source validates, even if
+            # a later context/model step fails.
+            st.session_state["latest_price_snapshot"] = price_snapshot
+            st.session_state["price_refresh_status"] = "updated"
+            st.session_state["price_snapshot_storage_error"] = None
+            st.session_state["latest_bars"] = fetched.frame.tail(120)
+            price_refreshed_this_scan = True
+            try:
+                ledger.save_price_snapshot(price_snapshot)
+            except Exception as snapshot_exc:
+                st.session_state["price_snapshot_storage_error"] = (
+                    f"{type(snapshot_exc).__name__}: {snapshot_exc}"
+                )
+
+            if fetched.snapshot.provider == "nasdaq":
+                provider_name = "Nasdaq"
+            else:
+                provider_name = f"Alpaca {fetched.snapshot.provider.removeprefix('alpaca_').upper()}"
+            agreement = f"UNG daily OHLCV fetched from {provider_name}."
+            provider_status = fetched.snapshot.provider.upper()
             data_feeds = [describe_price_feed(
-                "Nasdaq UNG", fetched, "UNG OHLCV target and price features"
+                f"{provider_name} UNG", fetched, "UNG OHLCV target and price features"
             )]
             context_frames = []
             context_status = {}
@@ -162,7 +223,6 @@ if st.button("Scan", type="primary", use_container_width=True):
                     status="NOT_CONFIGURED",
                 ),
             ])
-            ledger = make_ledger()
             scored = ledger.score_matured(fetched.frame)
             generated = generate_rolling_forecasts(
                 fetched.frame,
@@ -200,7 +260,6 @@ if st.button("Scan", type="primary", use_container_width=True):
                     f"({type(report_exc).__name__})."
                 )
             st.session_state["latest_forecasts"] = generated
-            st.session_state["latest_bars"] = fetched.frame.tail(120)
             st.session_state["henry_hub"] = henry_hub_snapshot
             st.session_state["run_quality"] = {
                 "status": report["status"],
@@ -214,6 +273,9 @@ if st.button("Scan", type="primary", use_container_width=True):
                 f"and {len(generated)} forecast rows updated."
             )
         except Exception as exc:
+            if not price_refreshed_this_scan:
+                st.session_state["price_refresh_status"] = "failed"
+                st.session_state["price_refresh_error"] = f"{type(exc).__name__}: {exc}"
             st.error(f"Forecast blocked: {type(exc).__name__}: {exc}")
 
 forecasts = st.session_state.get("latest_forecasts") or ledger.forecasts()
@@ -221,10 +283,33 @@ quality = st.session_state.get("run_quality")
 bars = st.session_state.get("latest_bars")
 hh_snapshot = st.session_state.get("henry_hub")
 cards = build_scorecards(ledger.outcomes())
+price_snapshot = st.session_state.get("latest_price_snapshot")
+if price_snapshot:
+    fetched_at = str(price_snapshot.get("retrieved_at", "unknown"))
+    st.metric(
+        "UNG latest completed close",
+        f"${float(price_snapshot['close']):.2f}",
+        f"Session {price_snapshot['session_date']} · fetched {fetched_at}",
+    )
+    if st.session_state.get("price_refresh_status") == "failed":
+        st.warning(
+            "Price refresh failed; the value above is the last successfully saved close, "
+            f"not a new scan result. {st.session_state.get('price_refresh_error', '')}"
+        )
+elif st.session_state.get("price_refresh_status") == "failed":
+    st.error(
+        f"No current price is available because the latest scan could not refresh the selected {selected_price_provider} source. "
+        f"{st.session_state.get('price_refresh_error', '')}"
+    )
+if st.session_state.get("price_snapshot_storage_error"):
+    st.warning(
+        "The price was fetched for this session but could not be saved to the configured ledger store. "
+        "Apply the market_snapshots table from supabase/schema.sql, then check Supabase connectivity. "
+        f"Storage detail: {st.session_state['price_snapshot_storage_error']}"
+    )
 if bars is not None and not bars.empty:
     last = bars.iloc[-1]
-    m1, m2 = st.columns(2)
-    m1.metric("UNG last close", f"${float(last['close']):.2f}", str(bars.index[-1].date()))
+    _, m2 = st.columns(2)
     selected_model = None
     selected_horizon = None
     selected = None
