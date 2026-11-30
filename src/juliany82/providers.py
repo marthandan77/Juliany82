@@ -93,7 +93,10 @@ def fetch_nasdaq_ung() -> FetchedFrame:
 def fetch_alpaca_ung(api_key: str, secret_key: str, *, feed: str = "iex") -> FetchedFrame:
     """Fetch completed daily UNG bars from Alpaca's authenticated stock-bars API."""
     if not api_key or not secret_key:
-        raise DataValidationError("Alpaca API key and secret key are required")
+        raise DataValidationError(
+            "Alpaca credentials were not found. In Streamlit Secrets set [alpaca] api_key and "
+            "secret_key, or top-level ALPACA_API_KEY and ALPACA_SECRET_KEY, then restart the app."
+        )
     if feed not in {"iex", "sip"}:
         raise DataValidationError("Alpaca feed must be either 'iex' or 'sip'")
 

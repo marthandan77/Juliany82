@@ -39,15 +39,27 @@ def make_ledger() -> ForecastLedger:
     return ForecastLedger(supabase_url=url, supabase_key=key)
 
 def alpaca_settings() -> tuple[str, str, str]:
-    """Read optional Alpaca fallback credentials from server-side Streamlit secrets."""
+    """Read Alpaca credentials from Streamlit secrets, tolerating key casing."""
     try:
-        config = st.secrets.get("alpaca", {})
-        api_key = config.get("api_key") or st.secrets.get("ALPACA_API_KEY", "")
-        secret_key = config.get("secret_key") or st.secrets.get("ALPACA_SECRET_KEY", "")
-        feed = config.get("feed") or st.secrets.get("ALPACA_DATA_FEED", "iex")
+        secrets = st.secrets
     except Exception:
         return "", "", "iex"
-    return str(api_key), str(secret_key), str(feed).lower()
+
+    def normalized(mapping) -> dict[str, object]:
+        try:
+            return {str(key).casefold(): value for key, value in mapping.items()}
+        except (AttributeError, TypeError):
+            return {}
+
+    root = normalized(secrets)
+    config = normalized(root.get("alpaca", {}))
+    api_key = config.get("api_key") or config.get("key") or root.get("alpaca_api_key", "")
+    secret_key = (
+        config.get("secret_key") or config.get("secret") or config.get("api_secret")
+        or root.get("alpaca_secret_key", "")
+    )
+    feed = config.get("feed") or root.get("alpaca_data_feed", "iex")
+    return str(api_key or "").strip(), str(secret_key or "").strip(), str(feed).lower()
 
 st.set_page_config(page_title="UNG Range Desk", page_icon="NG", layout="wide")
 
@@ -93,10 +105,10 @@ else:
 if "latest_price_snapshot" not in st.session_state:
     try:
         st.session_state["latest_price_snapshot"] = ledger.latest_price_snapshot("UNG")
-        st.session_state["price_snapshot_storage_error"] = None
+        st.session_state["price_snapshot_load_error"] = None
     except Exception as snapshot_exc:
         st.session_state["latest_price_snapshot"] = None
-        st.session_state["price_snapshot_storage_error"] = f"{type(snapshot_exc).__name__}: {snapshot_exc}"
+        st.session_state["price_snapshot_load_error"] = f"{type(snapshot_exc).__name__}: {snapshot_exc}"
 
 run_report_path = Path("data/ledger/latest-run.json")
 persisted_report = {}
@@ -149,6 +161,7 @@ if scan_column.button("Scan", type="primary", use_container_width=True):
             st.session_state["latest_price_snapshot"] = price_snapshot
             st.session_state["price_refresh_status"] = "updated"
             st.session_state["price_snapshot_storage_error"] = None
+            st.session_state["price_snapshot_load_error"] = None
             st.session_state["latest_bars"] = fetched.frame.tail(120)
             price_refreshed_this_scan = True
             try:
@@ -301,11 +314,17 @@ elif st.session_state.get("price_refresh_status") == "failed":
         f"No current price is available because the latest scan could not refresh the selected {selected_price_provider} source. "
         f"{st.session_state.get('price_refresh_error', '')}"
     )
-if st.session_state.get("price_snapshot_storage_error"):
+if st.session_state.get("price_refresh_status") == "updated" and st.session_state.get("price_snapshot_storage_error"):
     st.warning(
-        "The price was fetched for this session but could not be saved to the configured ledger store. "
+        "The latest price was fetched, but could not be saved to the configured ledger store. "
         "Apply the market_snapshots table from supabase/schema.sql, then check Supabase connectivity. "
         f"Storage detail: {st.session_state['price_snapshot_storage_error']}"
+    )
+elif st.session_state.get("price_snapshot_load_error"):
+    st.warning(
+        "The previously saved price could not be loaded from Supabase. Run the current "
+        "supabase/schema.sql in the Supabase SQL Editor, then check Supabase connectivity. "
+        f"Storage detail: {st.session_state['price_snapshot_load_error']}"
     )
 if bars is not None and not bars.empty:
     last = bars.iloc[-1]
