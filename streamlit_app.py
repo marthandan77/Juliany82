@@ -22,7 +22,7 @@ from juliany82.feed_status import (
     describe_price_feed,
     unavailable_feed,
 )
-from juliany82.providers import fetch_nasdaq_ung
+from juliany82.providers import fetch_alpaca_ung_daily
 from juliany82.rolling import generate_rolling_forecasts
 from juliany82.scorecards import build_scorecards, is_comparable_outcome
 from juliany82.news import fetch_ung_news
@@ -100,11 +100,11 @@ st.info(
 if st.button("Scan", type="primary", use_container_width=True):
     with st.spinner("Scanning configured feeds, scoring completed forecasts, and updating models..."):
         try:
-            fetched = fetch_nasdaq_ung()
-            agreement = "UNG daily OHLCV fetched from Nasdaq; no second provider configured."
-            provider_status = "NASDAQ"
+            fetched = fetch_alpaca_ung_daily()
+            agreement = "UNG daily OHLCV fetched from Alpaca consolidated SIP."
+            provider_status = "ALPACA_SIP"
             data_feeds = [describe_price_feed(
-                "Nasdaq UNG", fetched, "UNG OHLCV target and price features"
+                "Alpaca UNG daily SIP", fetched, "UNG OHLCV target and price features"
             )]
             context_frames = []
             context_status = {}

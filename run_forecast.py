@@ -3,7 +3,7 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 from juliany82.ledger import ForecastLedger
-from juliany82.providers import fetch_nasdaq_ung
+from juliany82.providers import fetch_alpaca_ung_daily
 from juliany82.context_data import (
     combine_context_sources,
     fetch_cftc_positioning,
@@ -21,10 +21,10 @@ from juliany82.rolling import generate_rolling_forecasts
 
 
 def main() -> None:
-    fetched = fetch_nasdaq_ung()
-    agreement = "UNG daily OHLCV fetched from Nasdaq; no second provider configured."
+    fetched = fetch_alpaca_ung_daily()
+    agreement = "UNG daily OHLCV fetched from Alpaca consolidated SIP."
     data_feeds = [
-        describe_price_feed("Nasdaq UNG", fetched, "UNG OHLCV target and price features"),
+        describe_price_feed("Alpaca UNG daily SIP", fetched, "UNG OHLCV target and price features"),
     ]
     context = []
     context_status = {}

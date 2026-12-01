@@ -12,7 +12,7 @@ Each newly issued forecast also stores per-feature contributions to its expected
 
 ## Current data
 
-- **UNG daily OHLCV:** Nasdaq's public historical endpoint. Yahoo is not used.
+- **UNG daily OHLCV:** Alpaca consolidated SIP daily bars. Yahoo and Nasdaq are not used.
 - **EIA weekly working gas:** EIA API (with a free API key) or the official public workbook when no key is configured.
 - **Storage features:** reported storage, week-over-week change, deviation from a trailing seasonal five-year comparison, and difference from the prior year's corresponding report week.
 - **CFTC positioning:** optional secondary context, retained from the previous project.
@@ -25,7 +25,7 @@ EIA estimates are subject to revision. A GitHub Actions collector saves normaliz
 
 The current project does not yet ingest the complete NYMEX natural-gas futures curve or market expectations for each EIA storage release. A storage surprise feature cannot be built without a point-in-time expectation series. Do not treat a historical expectation collected later as if it were known before the report.
 
-The desk uses Nasdaq for UNG OHLCV and EIA for Henry Hub spot. It does not use Yahoo. Nasdaq's public UNG historical endpoint does not provide a free Henry Hub quote feed; no public free Nasdaq endpoint for US Henry Hub spot/futures is configured. GDELT headlines are cached for 15 minutes and may include irrelevant search matches; open the linked source before acting on a headline.
+The desk uses Alpaca for UNG OHLCV and EIA for Henry Hub spot. GDELT headlines are cached for 15 minutes and may include irrelevant search matches; open the linked source before acting on a headline.
 
 ## Run locally
 
