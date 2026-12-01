@@ -31,6 +31,7 @@ def build_current_outside_rth_snapshot(
     """
     now_et = (now or datetime.now(ET)).astimezone(ET)
     snapshot_slot = "latest"
+    cutoff_time = (now_et - pd.Timedelta(minutes=16)).time()
     cutoff = pd.Timestamp(now_et - pd.Timedelta(minutes=16))
     if intraday.empty or not isinstance(intraday.index, pd.DatetimeIndex) or intraday.index.tz is None:
         raise DataValidationError("Alpaca intraday frame must have timezone-aware timestamps")
@@ -47,9 +48,8 @@ def build_current_outside_rth_snapshot(
     ]
     if current_pre.empty:
         raise DataValidationError(f"no UNG premarket bars available by {cutoff_time.strftime('%H:%M')} ET for {target_date}")
-    last_bar_end = current_pre.index[-1] + pd.Timedelta(minutes=5)
-    if cutoff - last_bar_end > pd.Timedelta(minutes=15):
-        raise DataValidationError("latest UNG premarket bar is more than 15 minutes stale")
+    # Alpaca SIP is delayed. The latest returned bar is the authoritative
+    # observation for this scan; do not reject it using a second fixed clock.
 
     daily = daily_ung.copy()
     if daily.index.tz is not None:

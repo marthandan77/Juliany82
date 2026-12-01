@@ -73,7 +73,7 @@ div[data-testid="stDataFrame"] {border:1px solid #263746}
 h1,h2,h3 {color:#f4b942}
 </style>""", unsafe_allow_html=True)
 st.title("UNG RANGE DESK")
-st.caption("Daily range research terminal · UNG price, natural-gas context, model scorecards and headlines")
+st.caption("Daily range research terminal · UNG price, natural-gas context, and model scorecards")
 ledger = make_ledger()
 if ledger.use_supabase:
     st.caption("Forecast history: Supabase connected")
@@ -314,50 +314,6 @@ if bars is not None and not bars.empty:
             st.info(f"Confidence: preliminary · only {n} matured comparable forecasts; 30 are required before displaying historical coverage.")
         st.caption("Research levels, not an execution instruction. UNG can gap beyond either level; check spreads, fees and position limits.")
 
-    st.subheader("Contango & futures-curve effect")
-    st.markdown(
-        "**Simple meaning:** contango is when next month's gas futures cost more than the front month. "
-        "That curve shape can create a headwind for UNG over time as it rolls contracts; it does not predict tomorrow's direction."
-    )
-    st.info(
-        "Live NYMEX futures data is not connected. Contango/backwardation is excluded from the ML until a current futures provider is configured. "
-        "Historical futures prices are intentionally not used because they are stale for current forecasts."
-    )
-    st.caption("Current Henry Hub spot and EIA storage remain active ML inputs; the live futures curve is marked NOT_CONNECTED.")
-
-    st.subheader("Useful additions for the desk")
-    u1, u2, u3, u4 = st.columns(4)
-    if range_position is not None:
-        position_label = "Lower part" if range_position < 0.33 else "Upper part" if range_position > 0.67 else "Middle part"
-        u1.metric("20-day price location", f"{range_position:.0%}", f"{position_label} · ${range_low:.2f}–${range_high:.2f}")
-    else:
-        u1.metric("20-day price location", "Warming up", "Need more daily bars")
-    if pd.notna(yz5) and pd.notna(yz20) and float(yz20) > 0:
-        vol_ratio = float(yz5) / float(yz20)
-        vol_label = "Swings growing" if vol_ratio > 1.05 else "Swings easing" if vol_ratio < 0.95 else "About steady"
-        u2.metric("Volatility trend", vol_label, f"5-day pace is {vol_ratio:.2f}× 20-day")
-    else:
-        u2.metric("Volatility trend", "Warming up", "Need more OHLC history")
-    if matching:
-        matured = int(matching.get("matured_forecasts", 0))
-        if matured >= 30:
-            u3.metric("Past range coverage", f"{float(matching['range_coverage']):.0%}", f"{matured} forecasts · {selected_model} · {selected_horizon}d")
-        else:
-            u3.metric("Past range coverage", "Building", f"{matured}/30 forecasts · {selected_model} · {selected_horizon}d")
-    else:
-        u3.metric("Past range coverage", "Awaiting forecasts", "Select a model and horizon")
-    if selected is not None:
-        low_gap = float(selected["predicted_low"]) / float(last["close"]) - 1
-        high_gap = float(selected["predicted_high"]) / float(last["close"]) - 1
-        u4.metric("Forecast low / high vs close", f"{low_gap:+.1%} / {high_gap:+.1%}", "Low side / high side")
-    else:
-        u4.metric("Forecast range from close", "Unavailable", "Run a scan first")
-    d1, d2, d3, d4 = st.columns(4)
-    d1.caption("Price location compares today's close with the lowest low and highest high from the past 20 sessions. It describes position, not a reversal signal.")
-    d2.caption("Volatility trend compares recent 5-session movement with the 20-session pace. It describes move size, not direction.")
-    d3.caption("Coverage is the share of completed forecast ranges that contained the actual range. It is a historical score, not a probability for today's forecast.")
-    d4.caption("Shows how far the forecast low and high sit from the latest close for the selected model and horizon.")
-    st.info("First-touch order is not estimated: daily bars can show both levels traded in one session, but cannot tell which was reached first. That needs intraday data.")
 feed_rows = quality.get("data_feeds") if quality else persisted_report.get("data_feeds", [])
 st.subheader("Market input availability")
 if feed_rows:
@@ -409,19 +365,14 @@ if forecasts:
 st.subheader("Individual model scorecards")
 if cards:
     scorecard_columns = [
-        "model_name", "horizon", "matured_forecasts", "mean_abs_close_error",
-        "mean_abs_low_error", "mean_abs_high_error", "range_coverage",
-        "average_range_width", "recent_20_abs_close_error",
-        "recent_20_abs_low_error", "recent_20_abs_high_error",
-        "recent_20_range_coverage", "status",
+        "model_name", "horizon", "matured_forecasts", "low_accuracy", "high_accuracy", "status",
     ]
-    st.dataframe(
-        [{key: row.get(key) for key in scorecard_columns} for row in cards],
-        use_container_width=True,
-        hide_index=True,
-    )
-    st.caption("Range coverage = percentage of sessions where the actual low and high stayed inside the forecast range.")
-    st.caption("Errors are mean absolute price errors. All-time columns include all matured forecasts; recent columns use the last 20 for that model and horizon. Lower error is better. Narrower ranges are useful only when coverage remains high.")
+    simple_cards = pd.DataFrame([{key: row.get(key) for key in scorecard_columns} for row in cards])
+    if not simple_cards.empty:
+        simple_cards["low_accuracy"] = (simple_cards["low_accuracy"] * 100).round(0).astype(str) + "%"
+        simple_cards["high_accuracy"] = (simple_cards["high_accuracy"] * 100).round(0).astype(str) + "%"
+    st.dataframe(simple_cards, use_container_width=True, hide_index=True)
+    st.caption("Low accuracy = percentage of forecasts where the predicted low was at or below the actual low. High accuracy = percentage where the predicted high was at or above the actual high.")
 else:
     st.info("No matured forecasts yet; scorecards will populate as target sessions complete.")
 
@@ -435,9 +386,16 @@ if forecast_history:
         lambda forecast_id: "SCORED" if forecast_id in scored_ids else "AWAITING TARGET BAR"
     )
     history = history.sort_values("issued_at", ascending=False)
+    outcome_by_id = {str(row["forecast_id"]): row for row in outcomes}
+    history["actual_low"] = history.apply(lambda row: (
+        float(row["predicted_low"]) - float(outcome_by_id[str(row["forecast_id"])]["low_error"])
+        if str(row["forecast_id"]) in outcome_by_id else None), axis=1)
+    history["actual_high"] = history.apply(lambda row: (
+        float(row["predicted_high"]) - float(outcome_by_id[str(row["forecast_id"])]["high_error"])
+        if str(row["forecast_id"]) in outcome_by_id else None), axis=1)
     history_columns = [
         "issued_at", "origin_session", "target_session", "model_name", "horizon",
-        "predicted_low", "expected_close", "predicted_high", "result_status",
+        "predicted_low", "predicted_high", "actual_low", "actual_high", "result_status",
     ]
     st.caption(f"All forecast vintages are retained in the ledger ({len(history)} total). Showing the latest 100 here.")
     st.dataframe(
@@ -445,7 +403,7 @@ if forecast_history:
         use_container_width=True,
         hide_index=True,
     )
-    explainable = [row for row in forecast_history if row.get("feature_contributions")]
+    explainable = []
     if explainable:
         st.subheader("Input influence on forecast")
         explainable.sort(key=lambda row: str(row.get("issued_at", "")), reverse=True)
@@ -518,26 +476,6 @@ if outcomes:
     comparisons = comparisons[[column for column in comparison_columns if column in comparisons]]
     st.dataframe(comparisons, use_container_width=True, hide_index=True)
     st.caption(f"Showing the latest {len(comparisons)} scored forecasts. All scored vintages remain in the ledger. Errors are forecast minus actual.")
-
-st.subheader("UNG & natural-gas headlines")
-st.caption("Recent news links · informational context only; headlines are not model inputs or a sentiment signal.")
-if st.button("Refresh headlines"):
-    cached_news.clear()
-try:
-    news = cached_news()
-    if news.empty:
-        st.info("No matching headlines were returned for the past seven days.")
-    else:
-        feed_label = str(news.iloc[0].get("feed", "GDELT"))
-        st.caption(f"Feed: {feed_label} · cached for up to one hour")
-        st.dataframe(
-            news.rename(columns={"seen_utc": "Seen (UTC)", "headline": "Headline", "source": "Source", "language": "Language", "article": "Article"}),
-            use_container_width=True,
-            hide_index=True,
-            column_config={"Article": st.column_config.LinkColumn("Article", display_text="Read")},
-        )
-except Exception as news_exc:
-    st.warning(f"Headline feed unavailable ({type(news_exc).__name__}). Forecasting and scorecards remain available.")
 
 st.subheader("Planned output")
 st.write("CatBoost captures nonlinear feature interactions. Bayesian dynamic selection estimates time-varying coefficients and updates each input's inclusion probability as new observations arrive. Compare both using their separate walk-forward scorecards; neither is assumed superior before out-of-sample evidence.")
