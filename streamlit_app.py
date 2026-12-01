@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -41,9 +42,12 @@ def make_ledger() -> ForecastLedger:
 def alpaca_settings() -> tuple[str, str, str]:
     """Read Alpaca credentials from Streamlit secrets, tolerating key casing."""
     try:
-        secrets = st.secrets
+        secrets = st.secrets.to_dict()
     except Exception:
-        return "", "", "iex"
+        try:
+            secrets = dict(st.secrets)
+        except Exception:
+            secrets = {}
 
     def normalized(mapping) -> dict[str, object]:
         try:
@@ -53,12 +57,17 @@ def alpaca_settings() -> tuple[str, str, str]:
 
     root = normalized(secrets)
     config = normalized(root.get("alpaca", {}))
-    api_key = config.get("api_key") or config.get("key") or root.get("alpaca_api_key", "")
-    secret_key = (
-        config.get("secret_key") or config.get("secret") or config.get("api_secret")
-        or root.get("alpaca_secret_key", "")
+    api_key = (
+        config.get("api_key") or config.get("apikey") or config.get("key")
+        or root.get("alpaca_api_key") or root.get("alpaca_key")
+        or os.environ.get("ALPACA_API_KEY", "")
     )
-    feed = config.get("feed") or root.get("alpaca_data_feed", "iex")
+    secret_key = (
+        config.get("secret_key") or config.get("secretkey") or config.get("secret")
+        or config.get("api_secret") or root.get("alpaca_secret_key")
+        or root.get("alpaca_secret") or os.environ.get("ALPACA_SECRET_KEY", "")
+    )
+    feed = config.get("feed") or root.get("alpaca_data_feed") or os.environ.get("ALPACA_DATA_FEED", "iex")
     return str(api_key or "").strip(), str(secret_key or "").strip(), str(feed).lower()
 
 st.set_page_config(page_title="UNG Range Desk", page_icon="NG", layout="wide")
