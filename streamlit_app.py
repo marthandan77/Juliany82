@@ -263,21 +263,10 @@ if bars is not None and not bars.empty:
         yz = yz_frame.iloc[-1].get("yang_zhang_vol_10")
         yz5 = yz_frame.iloc[-1].get("yang_zhang_vol_5")
         yz20 = yz_frame.iloc[-1].get("yang_zhang_vol_20")
-    if pd.notna(yz):
-        daily_move_pct = float(yz) / (252 ** 0.5)
-        daily_move_dollars = float(last["close"]) * daily_move_pct
-        m2.metric(
-            "Recent volatility · 10 days",
-            f"{float(yz):.1%} per year",
-            f"About ±${daily_move_dollars:.2f} daily move; either way",
-            help="Yang–Zhang estimates how much UNG has been moving, including overnight gaps. The percentage is annualized. It describes move size, not whether price will rise or fall.",
-        )
-    else:
-        m2.metric(
-            "Recent volatility · 10 days", "Warming up", "Need more daily price history",
-            help="Yang–Zhang needs open, high, low and close prices over the recent sessions.",
-        )
     outside = st.session_state.get("latest_outside_rth")
+    latest_price = float(outside["ung_premarket_latest_last_price"]) if outside else float(last["close"])
+    latest_timestamp = str(outside["available_at"]) if outside else str(bars.index[-1])
+    m2.metric("Latest available price", f"${latest_price:.2f}", latest_timestamp.replace("T", " ")[:19])
     if outside:
         st.subheader("Latest pre/post-market data")
         p1, p2, p3 = st.columns(3)

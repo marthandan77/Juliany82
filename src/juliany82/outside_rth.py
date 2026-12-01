@@ -48,7 +48,15 @@ def build_current_outside_rth_snapshot(
         & (local.index < cutoff)
     ]
     if current_pre.empty:
-        raise DataValidationError(f"no UNG premarket bars available by {cutoff_time.strftime('%H:%M')} ET for {target_date}")
+        available_extended = local.loc[
+            (local.index.time >= time(4, 0))
+            & ((local.index.time < time(9, 30)) | (local.index.time >= time(16, 0)))
+            & (local.index < cutoff)
+        ]
+        if available_extended.empty:
+            raise DataValidationError("no Alpaca extended-hours bars are available yet")
+        target_date = available_extended.index[-1].date()
+        current_pre = available_extended.loc[available_extended.index.date == target_date]
     # Alpaca SIP is delayed. The latest returned bar is the authoritative
     # observation for this scan; do not reject it using a second fixed clock.
 
