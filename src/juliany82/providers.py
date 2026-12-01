@@ -224,17 +224,11 @@ def fetch_alpaca_ung_daily() -> FetchedFrame:
 def fetch_alpaca_ung_intraday(*, days: int = 7) -> FetchedFrame:
     """Fetch 1-minute consolidated UNG bars through the delayed snapshot cutoff.
 
-    Schedule this collector at 07:00 ET and 08:45 ET to obtain complete 06:45
-    and 08:30 ET snapshots respectively on the free 15-minute-delayed SIP feed.
+    Fetch the latest available extended-hours observations through Alpaca's
+    15-minute SIP delay without fixed clock windows.
     """
     now_et = datetime.now(ET)
-    if time(7, 0) <= now_et.time() <= time(7, 25):
-        snapshot_slot, cutoff_time = "mid", time(6, 45)
-    elif time(8, 45) <= now_et.time() <= time(9, 5):
-        snapshot_slot, cutoff_time = "one_hour", time(8, 30)
-    else:
-        raise DataValidationError("outside-RTH fetch runs at 07:00 or 08:45 ET for the 15m delay")
-    cutoff = datetime.combine(now_et.date(), cutoff_time, tzinfo=ET)
+    cutoff = now_et - timedelta(minutes=16)
     start = datetime.combine(
         now_et.date() - timedelta(days=days), time.min, tzinfo=ET
     ).isoformat()
@@ -255,11 +249,8 @@ def fetch_alpaca_ung_intraday(*, days: int = 7) -> FetchedFrame:
         & (local_index < pd.Timestamp(cutoff))
     ]
     if current_pre.empty:
-        raise DataValidationError(f"Alpaca returned no UNG premarket bars before {cutoff_time} ET")
-    latest_bar_end = current_pre.index[-1] + pd.Timedelta(minutes=1)
-    if pd.Timestamp(cutoff).tz_convert("UTC") - latest_bar_end > pd.Timedelta(minutes=15):
-        raise DataValidationError("Alpaca latest premarket bar is more than 15 minutes stale")
-    snapshot = _snapshot(f"UNG_1m_{snapshot_slot}", url, raw, now_et.date())
+        raise DataValidationError("Alpaca returned no current extended-hours bars")
+    snapshot = _snapshot("UNG_1m_latest", url, raw, now_et.date())
     return FetchedFrame(frame, snapshot, raw)
 
 
