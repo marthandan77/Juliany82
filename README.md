@@ -12,7 +12,7 @@ Each newly issued forecast also stores per-feature contributions to its expected
 
 ## Current data
 
-- **UNG daily OHLCV:** Alpaca's authenticated historical bars. The app uses the IEX feed by default; SIP can be selected when the account has access. Yahoo and Nasdaq are not used.
+- **UNG daily OHLCV:** Nasdaq's public historical endpoint. Yahoo is not used.
 - **EIA weekly working gas:** EIA API (with a free API key) or the official public workbook when no key is configured.
 - **Storage features:** reported storage, week-over-week change, deviation from a trailing seasonal five-year comparison, and difference from the prior year's corresponding report week.
 - **CFTC positioning:** optional secondary context, retained from the previous project.
@@ -25,13 +25,13 @@ EIA estimates are subject to revision. A GitHub Actions collector saves normaliz
 
 The current project does not yet ingest the complete NYMEX natural-gas futures curve or market expectations for each EIA storage release. A storage surprise feature cannot be built without a point-in-time expectation series. Do not treat a historical expectation collected later as if it were known before the report.
 
-The desk uses Alpaca for UNG OHLCV and EIA for Henry Hub spot. GDELT headlines are cached for 15 minutes and may include irrelevant search matches; open the linked source before acting on a headline.
+The desk uses Nasdaq for UNG OHLCV and EIA for Henry Hub spot. It does not use Yahoo. Nasdaq's public UNG historical endpoint does not provide a free Henry Hub quote feed; no public free Nasdaq endpoint for US Henry Hub spot/futures is configured. GDELT headlines are cached for 15 minutes and may include irrelevant search matches; open the linked source before acting on a headline.
 
 ## Run locally
 
 ```powershell
 python -m pip install -e .
-gunicorn app:app
+streamlit run streamlit_app.py
 ```
 
 Set `EIA_API_KEY` in the local environment for EIA's API. The key is optional; without it, the collector uses EIA's public workbook.
@@ -54,22 +54,13 @@ Forecast and outcome ledgers are stored under `data/ledger/`. Do not commit raw 
 
 ### Durable free-tier ledger on Supabase
 
-This repository can use the configured Supabase project for shared, persistent forecast, outcome, and latest-price snapshot records. Run the current `supabase/schema.sql` in the Supabase SQL Editor (again after schema changes; it uses `create table if not exists`). In Streamlit Community Cloud, add this under **App settings → Secrets**:
+This repository can use the configured Supabase project for shared, persistent forecast and outcome records. Run `supabase/schema.sql` once in the Supabase SQL Editor. In Streamlit Community Cloud, add this under **App settings → Secrets**:
 
 ```toml
 [supabase]
 url = "https://majosloydqiwmsesgikg.supabase.co"
 service_role_key = "YOUR_SERVER_SIDE_SERVICE_ROLE_KEY"
-
-[alpaca]
-api_key = "YOUR_ALPACA_API_KEY"
-secret_key = "YOUR_ALPACA_SECRET_KEY"
-feed = "iex"
 ```
-
-Alpaca is called for every scan. Keep these keys in Render's server-side environment, never in the repository or browser code. The default `iex` feed is suitable for accounts without SIP entitlement; set `ALPACA_DATA_FEED` to `sip` only if the account has SIP access. The app requests daily bars and uses the same returned history for the displayed close and forecast inputs.
-
-Each successful scan upserts the latest completed UNG daily close and its session date, provider, and fetch time to `market_snapshots`. The app loads that snapshot when a session starts and labels it with its data date and retrieval time. If a refresh fails, it marks the stored value as the last successful close instead of implying it was refreshed. The snapshot is still an end-of-day close, not a live quote.
 
 For scheduled runs, set `SUPABASE_SERVICE_ROLE_KEY` as a GitHub Actions secret; `SUPABASE_URL` defaults to the project URL above. Keep the service-role key secret and only use it in server-side code. If the key is absent, the app deliberately falls back to local JSONL and shows a warning because hosted local files are not durable. The Supabase Free plan currently provides 500 MB of database storage, may pause projects after a week of low activity, and does not include automatic backups; export the ledger periodically and remain within free-plan limits.
 
