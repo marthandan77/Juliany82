@@ -22,7 +22,7 @@ from juliany82.feed_status import (
     describe_price_feed,
     unavailable_feed,
 )
-from juliany82.providers import fetch_alpaca_ung, fetch_nasdaq_ung
+from juliany82.providers import fetch_alpaca_ung
 from juliany82.rolling import generate_rolling_forecasts
 from juliany82.scorecards import build_scorecards, is_comparable_outcome
 from juliany82.news import fetch_ung_news
@@ -129,23 +129,15 @@ st.info(
     "not trade recommendations."
 )
 provider_column, scan_column = st.columns([1, 1])
-selected_price_provider = provider_column.selectbox(
-    "Price data source for this scan",
-    options=("Nasdaq", "Alpaca"),
-    key="selected_price_provider",
-    help="Choose which provider supplies the UNG daily price history for this scan.",
-)
+provider_column.info("Price source: Alpaca historical bars")
 if scan_column.button("Scan", type="primary", use_container_width=True):
     with st.spinner("Scanning configured feeds, scoring completed forecasts, and updating models..."):
         price_refreshed_this_scan = False
         try:
-            if selected_price_provider == "Nasdaq":
-                fetched = fetch_nasdaq_ung()
-            else:
-                alpaca_api_key, alpaca_secret_key, alpaca_feed = alpaca_settings()
-                fetched = fetch_alpaca_ung(
-                    alpaca_api_key, alpaca_secret_key, feed=alpaca_feed
-                )
+            alpaca_api_key, alpaca_secret_key, alpaca_feed = alpaca_settings()
+            fetched = fetch_alpaca_ung(
+                alpaca_api_key, alpaca_secret_key, feed=alpaca_feed
+            )
             latest_bar = fetched.frame.iloc[-1]
             price_snapshot = {
                 "instrument": "UNG",
@@ -171,10 +163,7 @@ if scan_column.button("Scan", type="primary", use_container_width=True):
                     f"{type(snapshot_exc).__name__}: {snapshot_exc}"
                 )
 
-            if fetched.snapshot.provider == "nasdaq":
-                provider_name = "Nasdaq"
-            else:
-                provider_name = f"Alpaca {fetched.snapshot.provider.removeprefix('alpaca_').upper()}"
+            provider_name = f"Alpaca {fetched.snapshot.provider.removeprefix('alpaca_').upper()}"
             agreement = f"UNG daily OHLCV fetched from {provider_name}."
             provider_status = fetched.snapshot.provider.upper()
             data_feeds = [describe_price_feed(
@@ -311,7 +300,7 @@ if price_snapshot:
         )
 elif st.session_state.get("price_refresh_status") == "failed":
     st.error(
-        f"No current price is available because the latest scan could not refresh the selected {selected_price_provider} source. "
+        "No current price is available because the latest Alpaca scan could not refresh the price source. "
         f"{st.session_state.get('price_refresh_error', '')}"
     )
 if st.session_state.get("price_refresh_status") == "updated" and st.session_state.get("price_snapshot_storage_error"):

@@ -12,7 +12,7 @@ Each newly issued forecast also stores per-feature contributions to its expected
 
 ## Current data
 
-- **UNG daily OHLCV:** choose Nasdaq's public historical endpoint or Alpaca's authenticated historical bars before each scan. Alpaca defaults to the IEX feed; SIP can be selected when the account has access. Yahoo is not used.
+- **UNG daily OHLCV:** Alpaca's authenticated historical bars. The app uses the IEX feed by default; SIP can be selected when the account has access. Yahoo and Nasdaq are not used.
 - **EIA weekly working gas:** EIA API (with a free API key) or the official public workbook when no key is configured.
 - **Storage features:** reported storage, week-over-week change, deviation from a trailing seasonal five-year comparison, and difference from the prior year's corresponding report week.
 - **CFTC positioning:** optional secondary context, retained from the previous project.
@@ -25,7 +25,7 @@ EIA estimates are subject to revision. A GitHub Actions collector saves normaliz
 
 The current project does not yet ingest the complete NYMEX natural-gas futures curve or market expectations for each EIA storage release. A storage surprise feature cannot be built without a point-in-time expectation series. Do not treat a historical expectation collected later as if it were known before the report.
 
-The desk uses the price provider selected for each scan (Nasdaq or Alpaca) for UNG OHLCV, and EIA for Henry Hub spot. It does not use Yahoo. Nasdaq's public UNG historical endpoint does not provide a free Henry Hub quote feed; no public free Nasdaq endpoint for US Henry Hub spot/futures is configured. GDELT headlines are cached for 15 minutes and may include irrelevant search matches; open the linked source before acting on a headline.
+The desk uses Alpaca for UNG OHLCV and EIA for Henry Hub spot. GDELT headlines are cached for 15 minutes and may include irrelevant search matches; open the linked source before acting on a headline.
 
 ## Run locally
 
@@ -67,7 +67,7 @@ secret_key = "YOUR_ALPACA_SECRET_KEY"
 feed = "iex"
 ```
 
-Alpaca is called when it is selected for a scan. Keep these keys in Streamlit's server-side Secrets, never in the repository or browser code. The default `iex` feed is suitable for accounts without SIP entitlement; set `feed = "sip"` only if the account has SIP access. The app requests daily bars and uses the same returned history for the displayed close and forecast inputs.
+Alpaca is called for every scan. Keep these keys in Streamlit's server-side Secrets, never in the repository or browser code. The default `iex` feed is suitable for accounts without SIP entitlement; set `feed = "sip"` only if the account has SIP access. The app requests daily bars and uses the same returned history for the displayed close and forecast inputs.
 
 Each successful scan upserts the latest completed UNG daily close and its session date, provider, and fetch time to `market_snapshots`. The app loads that snapshot when a session starts and labels it with its data date and retrieval time. If a refresh fails, it marks the stored value as the last successful close instead of implying it was refreshed. The snapshot is still an end-of-day close, not a live quote.
 
