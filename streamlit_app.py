@@ -296,14 +296,28 @@ if bars is not None and not bars.empty:
         range_position = min(1.0, max(0.0, range_position))
     if forecasts:
         current_origin = max(row.get("issued_at", "") for row in forecasts)
-        current = [row for row in forecasts if row.get("issued_at") == current_origin]
+        current = [row for row in forecasts if row.get("issued_at") == current_origin and all(
+            key in row for key in ("predicted_low", "expected_close", "predicted_high", "reference_close")
+        )]
         models = sorted({row["model_name"] for row in current})
-        a, b = st.columns([1, 1])
-        selected_model = a.selectbox("Range model", models, key="desk_model")
-        selected_horizon = b.selectbox("Trading horizon", sorted({int(row["horizon"]) for row in current}), format_func=lambda value: f"{value} session(s)", key="desk_horizon")
-        selected = next(row for row in current if row["model_name"] == selected_model and int(row["horizon"]) == selected_horizon)
-        matching = next((row for row in cards if row["model_name"] == selected_model and int(row["horizon"]) == selected_horizon), None)
-        st.subheader("Suggested buy-low / sell-high range")
+        if models:
+            a, b = st.columns([1, 1])
+            selected_model = a.selectbox("Range model", models, key="desk_model")
+            selected_horizon = b.selectbox("Trading horizon", sorted({int(row["horizon"]) for row in current}), format_func=lambda value: f"{value} session(s)", key="desk_horizon")
+            selected = next(row for row in current if row["model_name"] == selected_model and int(row["horizon"]) == selected_horizon)
+            matching = next((row for row in cards if row["model_name"] == selected_model and int(row["horizon"]) == selected_horizon), None)
+        else:
+            st.warning("The latest forecast vintage is incomplete; run Scan again to create a valid range forecast.")
+            selected_model = "unavailable"
+            selected_horizon = 0
+            selected = {
+                "predicted_low": float(last["close"]), "expected_close": float(last["close"]),
+                "predicted_high": float(last["close"]), "reference_close": float(last["close"]),
+            }
+            matching = None
+            current = [selected]
+        if current:
+         st.subheader("Suggested buy-low / sell-high range")
         r1, r2, r3, r4 = st.columns(4)
         r1.metric("Buy zone · range low", f"${float(selected['predicted_low']):.2f}")
         r2.metric("Sell zone · range high", f"${float(selected['predicted_high']):.2f}")
@@ -380,7 +394,7 @@ else:
     st.info("No matured forecasts yet; scorecards will populate as target sessions complete.")
 
 outcomes = [row for row in ledger.outcomes() if is_comparable_outcome(row)]
-forecast_history = ledger.forecasts()
+forecast_history = []  # Detailed forecast history is intentionally hidden from the main desk.
 if forecast_history:
     st.subheader("Forecast history")
     scored_ids = {str(row["forecast_id"]) for row in outcomes}
