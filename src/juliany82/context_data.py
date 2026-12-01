@@ -55,6 +55,12 @@ def fetch_eia_storage(api_key: str | None = None) -> pd.DataFrame:
     """
     key = api_key or os.getenv("EIA_API_KEY")
     if not key:
+        try:
+            import streamlit as st
+            key = st.secrets.get("EIA_API_KEY", "") or st.secrets.get("eia", {}).get("api_key", "")
+        except Exception:
+            key = ""
+    if not key:
         return fetch_eia_storage_xls()
     params = [
         ("api_key", key), ("frequency", "weekly"), ("data[0]", "value"),

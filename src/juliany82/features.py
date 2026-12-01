@@ -9,6 +9,7 @@ def build_features(
     ung: pd.DataFrame,
     henry_hub: pd.Series | pd.DataFrame | None = None,
     context: pd.DataFrame | None = None,
+    outside_rth: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Build features using data available on each UNG session only."""
     df = ung.copy().sort_index()
@@ -46,6 +47,10 @@ def build_features(
     out["atr_14_pct"] = tr.rolling(14).mean() / close
     out["volume_ratio_20"] = volume / volume.rolling(20).mean()
     out["volume_zscore_20"] = (volume - volume.rolling(20).mean()) / volume.rolling(20).std()
+    if outside_rth is not None and not outside_rth.empty:
+        external = outside_rth.copy()
+        external.index = pd.to_datetime(external.index).normalize()
+        out = out.join(external, how="left")
     if henry_hub is not None:
         gas = henry_hub.squeeze().rename("henry_hub")
         # EIA daily history has no point-in-time publication stamp. Use only

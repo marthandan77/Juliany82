@@ -20,6 +20,7 @@ def generate_rolling_forecasts(
     *,
     henry_hub: pd.Series | pd.DataFrame | None = None,
     context: pd.DataFrame | None = None,
+    outside_rth: pd.DataFrame | None = None,
     model_names: Iterable[str] | None = None,
     ledger: ForecastLedger | None = None,
     min_rows: int = 100,
@@ -29,7 +30,7 @@ def generate_rolling_forecasts(
     if model_names is None:
         model_names = MODEL_NAMES
     model_names = tuple(dict.fromkeys(model_names))
-    features = build_features(ung, henry_hub, context)
+    features = build_features(ung, henry_hub, context, outside_rth)
     latest_session = ung.index[-1]
     issued_at = datetime.now(timezone.utc).isoformat()
     output: list[dict] = []

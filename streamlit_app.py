@@ -22,7 +22,8 @@ from juliany82.feed_status import (
     describe_price_feed,
     unavailable_feed,
 )
-from juliany82.providers import fetch_alpaca_ung_daily
+from juliany82.providers import fetch_alpaca_ung_daily, fetch_alpaca_ung_intraday
+from juliany82.outside_rth import build_current_outside_rth_snapshot, outside_rth_frame
 from juliany82.rolling import generate_rolling_forecasts
 from juliany82.scorecards import build_scorecards, is_comparable_outcome
 from juliany82.news import fetch_ung_news
@@ -164,10 +165,32 @@ if st.button("Scan", type="primary", use_container_width=True):
             ])
             ledger = make_ledger()
             scored = ledger.score_matured(fetched.frame)
+            outside_features = None
+            try:
+                intraday = fetch_alpaca_ung_intraday()
+                outside_snapshot = build_current_outside_rth_snapshot(intraday.frame, fetched.frame)
+                outside_snapshot["retrieved_at"] = intraday.snapshot.retrieved_at.isoformat()
+                outside_features = outside_rth_frame([outside_snapshot])
+                st.session_state["latest_outside_rth"] = outside_snapshot
+                data_feeds.append({
+                    "source": "Alpaca UNG latest pre/post-market",
+                    "status": "AVAILABLE",
+                    "latest_observation": outside_snapshot["target_session"],
+                    "latest_value": f"${outside_snapshot['ung_premarket_latest_last_price']:.2f}",
+                    "available_at": outside_snapshot["available_at"],
+                    "retrieved_at": outside_snapshot["retrieved_at"],
+                    "rows": len(intraday.frame),
+                    "role": "Pre/post-market ML features",
+                    "source_url": intraday.snapshot.source_url,
+                    "note": "Latest delayed Alpaca extended-hours observation.",
+                })
+            except Exception as outside_exc:
+                st.session_state["latest_outside_rth_error"] = f"{type(outside_exc).__name__}: {outside_exc}"
             generated = generate_rolling_forecasts(
                 fetched.frame,
                 henry_hub=henry_hub_history,
                 context=combine_context_sources(context_frames),
+                outside_rth=outside_features,
                 model_names=("catboost", "bayesian_dynamic_selection"), ledger=ledger
             )
             report = {
@@ -251,6 +274,16 @@ if bars is not None and not bars.empty:
             "Recent volatility · 10 days", "Warming up", "Need more daily price history",
             help="Yang–Zhang needs open, high, low and close prices over the recent sessions.",
         )
+    outside = st.session_state.get("latest_outside_rth")
+    if outside:
+        st.subheader("Latest pre/post-market data")
+        p1, p2, p3 = st.columns(3)
+        p1.metric("Latest extended price", f"${float(outside['ung_premarket_latest_last_price']):.2f}")
+        p2.metric("Extended return", f"{float(outside['ung_premarket_latest_return']):+.2%}")
+        p3.metric("Available at", str(outside["available_at"]).replace("T", " ")[:19])
+        st.caption("The latest delayed Alpaca pre/post-market observation is included in the forecast feature frame.")
+    elif st.session_state.get("latest_outside_rth_error"):
+        st.info(f"Pre/post-market data unavailable: {st.session_state['latest_outside_rth_error']}")
     recent = bars.tail(20)
     range_low = range_high = range_position = None
     if len(recent) >= 2 and float(recent["high"].max()) > float(recent["low"].min()):
