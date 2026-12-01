@@ -363,8 +363,7 @@ st.subheader("Market input availability")
 if feed_rows:
     feed_columns = {
         "source": "Source", "status": "Status", "latest_observation": "Latest observation",
-        "latest_value": "Latest value", "available_at": "Availability timing",
-        "retrieved_at": "Checked (UTC)", "source_url": "Source link", "role": "Use", "note": "Notes",
+        "latest_value": "Latest value", "available_at": "Availability timing", "role": "Use",
     }
     feed_table = pd.DataFrame(feed_rows)
     for column in feed_columns:
@@ -374,7 +373,6 @@ if feed_rows:
         feed_table[list(feed_columns)].rename(columns=feed_columns),
         use_container_width=True,
         hide_index=True,
-        column_config={"Source link": st.column_config.LinkColumn("Source link", display_text="Open")},
     )
     st.caption(
         "Feed availability means the source was fetched and validated. Storage signals include "
