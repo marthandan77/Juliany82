@@ -317,19 +317,13 @@ if bars is not None and not bars.empty:
     st.subheader("Contango & futures-curve effect")
     st.markdown(
         "**Simple meaning:** contango is when next month's gas futures cost more than the front month. "
-        "That curve shape can create a headwind for UNG over time as it rolls contracts; it does not predict tomorrow's direction. "
-        "Use Kresmion's public natural-gas curve monitor below to inspect the delivery-month settlements. This is reference context only and is not used by the forecast models."
+        "That curve shape can create a headwind for UNG over time as it rolls contracts; it does not predict tomorrow's direction."
     )
     st.info(
-        "Open the curve monitor directly to see the settlement date, delivery-month prices, and front-to-next spread. "
-        "Compare the front month with later delivery months: higher later-month prices indicate contango; lower prices indicate backwardation."
+        "Live NYMEX futures data is not connected. Contango/backwardation is excluded from the ML until a current futures provider is configured. "
+        "Historical futures prices are intentionally not used because they are stale for current forecasts."
     )
-    st.link_button(
-        "Open Kresmion natural-gas curve",
-        "https://kresmion.com/tools/futures-curve",
-        use_container_width=True,
-    )
-    st.caption("Kresmion's public NG curve shows daily settlements, not live quotes. No sign-in or API is needed to view it; the data is not ingested into this desk's forecast models.")
+    st.caption("Current Henry Hub spot and EIA storage remain active ML inputs; the live futures curve is marked NOT_CONNECTED.")
 
     st.subheader("Useful additions for the desk")
     u1, u2, u3, u4 = st.columns(4)
