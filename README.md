@@ -31,7 +31,7 @@ The desk uses Alpaca for UNG OHLCV and EIA for Henry Hub spot. GDELT headlines a
 
 ```powershell
 python -m pip install -e .
-python app.py
+streamlit run streamlit_app.py
 ```
 
 Set `EIA_API_KEY` in the local environment for EIA's API. The key is optional; without it, the collector uses EIA's public workbook.
