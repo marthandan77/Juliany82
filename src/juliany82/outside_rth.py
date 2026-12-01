@@ -151,3 +151,57 @@ def outside_rth_frame(records: list[dict[str, Any]]) -> pd.DataFrame:
         if column not in frame:
             frame[column] = float("nan")
     return frame[list(OUTSIDE_RTH_COLUMNS)].apply(pd.to_numeric, errors="coerce").sort_index()
+
+
+def build_hourly_feature_history(intraday: pd.DataFrame, daily_ung: pd.DataFrame) -> pd.DataFrame:
+    """Build historical point-in-time hourly/extended-hours features.
+
+    Each row is indexed by the next regular-session origin and uses only the
+    prior session's extended-hours bars, so the model never sees later data.
+    """
+    if intraday.empty or intraday.index.tz is None:
+        return pd.DataFrame(columns=list(OUTSIDE_RTH_COLUMNS))
+    local = intraday.copy()
+    local.index = local.index.tz_convert(ET)
+    daily = daily_ung.copy()
+    if daily.index.tz is not None:
+        daily.index = daily.index.tz_convert(ET).tz_localize(None)
+    daily.index = daily.index.normalize()
+    rows = []
+    dates = sorted({stamp.date() for stamp in local.index})
+    for session_date in dates:
+        prior = local.loc[
+            (local.index.date == session_date)
+            & (((local.index.time >= time(4, 0)) & (local.index.time < time(9, 30)))
+               | ((local.index.time >= time(16, 0)) & (local.index.time < time(20, 0))))
+        ]
+        if prior.empty:
+            continue
+        prior_daily = daily.loc[daily.index.date < session_date]
+        if prior_daily.empty:
+            continue
+        reference = float(prior_daily.iloc[-1]["close"])
+        if reference <= 0:
+            continue
+        latest = prior.iloc[-1]
+        previous = prior.iloc[-2] if len(prior) > 1 else latest
+        row = {
+            "ung_premarket_latest_return": float(latest["close"]) / reference - 1.0,
+            "ung_premarket_latest_range_pct": (float(prior["high"].max()) - float(prior["low"].min())) / reference,
+            "ung_premarket_latest_volume_ratio": float(latest["volume"]) / max(float(previous["volume"]), 1e-12),
+            "ung_hourly_latest_return": float(latest["close"]) / max(float(previous["close"]), 1e-12) - 1.0,
+            "ung_hourly_latest_range_pct": (float(latest["high"]) - float(latest["low"])) / reference,
+            "ung_hourly_latest_volume_ratio": float(latest["volume"]) / max(float(previous["volume"]), 1e-12),
+            "ung_after_hours_return": float(latest["close"]) / reference - 1.0,
+            "ung_after_hours_range_pct": (float(prior["high"].max()) - float(prior["low"].min())) / reference,
+            "ung_after_hours_volume_ratio": float(prior["volume"].sum()) / max(float(previous["volume"]), 1e-12),
+        }
+        rows.append((pd.Timestamp(session_date), row))
+    if not rows:
+        return pd.DataFrame(columns=list(OUTSIDE_RTH_COLUMNS))
+    result = pd.DataFrame({index: row for index, row in rows}).T
+    result.index.name = "session"
+    for column in OUTSIDE_RTH_COLUMNS:
+        if column not in result:
+            result[column] = float("nan")
+    return result[list(OUTSIDE_RTH_COLUMNS)].apply(pd.to_numeric, errors="coerce").sort_index()

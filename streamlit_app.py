@@ -23,7 +23,7 @@ from juliany82.feed_status import (
     unavailable_feed,
 )
 from juliany82.providers import fetch_alpaca_ung_daily, fetch_alpaca_ung_intraday
-from juliany82.outside_rth import build_current_outside_rth_snapshot, outside_rth_frame
+from juliany82.outside_rth import build_current_outside_rth_snapshot, build_hourly_feature_history, outside_rth_frame
 from juliany82.rolling import generate_rolling_forecasts
 from juliany82.scorecards import build_scorecards, is_comparable_outcome
 from juliany82.news import fetch_ung_news
@@ -170,7 +170,10 @@ if st.button("Scan", type="primary", use_container_width=True):
                 intraday = fetch_alpaca_ung_intraday()
                 outside_snapshot = build_current_outside_rth_snapshot(intraday.frame, fetched.frame)
                 outside_snapshot["retrieved_at"] = intraday.snapshot.retrieved_at.isoformat()
-                outside_features = outside_rth_frame([outside_snapshot])
+                historical_outside = build_hourly_feature_history(intraday.frame, fetched.frame)
+                latest_outside = outside_rth_frame([outside_snapshot])
+                outside_features = pd.concat([historical_outside, latest_outside]).sort_index()
+                outside_features = outside_features[~outside_features.index.duplicated(keep="last")]
                 st.session_state["latest_outside_rth"] = outside_snapshot
                 data_feeds.append({
                     "source": "Alpaca UNG latest 1-hour pre/post-market",
