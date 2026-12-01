@@ -31,7 +31,7 @@ The desk uses Alpaca for UNG OHLCV and EIA for Henry Hub spot. GDELT headlines a
 
 ```powershell
 python -m pip install -e .
-streamlit run streamlit_app.py
+python app.py
 ```
 
 Set `EIA_API_KEY` in the local environment for EIA's API. The key is optional; without it, the collector uses EIA's public workbook.
@@ -67,7 +67,7 @@ secret_key = "YOUR_ALPACA_SECRET_KEY"
 feed = "iex"
 ```
 
-Alpaca is called for every scan. Keep these keys in Streamlit's server-side Secrets, never in the repository or browser code. The default `iex` feed is suitable for accounts without SIP entitlement; set `feed = "sip"` only if the account has SIP access. The app requests daily bars and uses the same returned history for the displayed close and forecast inputs.
+Alpaca is called for every scan. Keep these keys in Render's server-side environment, never in the repository or browser code. The default `iex` feed is suitable for accounts without SIP entitlement; set `ALPACA_DATA_FEED` to `sip` only if the account has SIP access. The app requests daily bars and uses the same returned history for the displayed close and forecast inputs.
 
 Each successful scan upserts the latest completed UNG daily close and its session date, provider, and fetch time to `market_snapshots`. The app loads that snapshot when a session starts and labels it with its data date and retrieval time. If a refresh fails, it marks the stored value as the last successful close instead of implying it was refreshed. The snapshot is still an end-of-day close, not a live quote.
 
