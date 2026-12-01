@@ -173,7 +173,7 @@ if st.button("Scan", type="primary", use_container_width=True):
                 outside_features = outside_rth_frame([outside_snapshot])
                 st.session_state["latest_outside_rth"] = outside_snapshot
                 data_feeds.append({
-                    "source": "Alpaca UNG latest pre/post-market",
+                    "source": "Alpaca UNG latest 1-hour pre/post-market",
                     "status": "AVAILABLE",
                     "latest_observation": outside_snapshot["target_session"],
                     "latest_value": f"${outside_snapshot['ung_premarket_latest_last_price']:.2f}",
@@ -182,7 +182,7 @@ if st.button("Scan", type="primary", use_container_width=True):
                     "rows": len(intraday.frame),
                     "role": "Pre/post-market ML features",
                     "source_url": intraday.snapshot.source_url,
-                    "note": "Latest delayed Alpaca extended-hours observation.",
+                    "note": "Latest delayed Alpaca 1-hour extended-hours observation.",
                 })
             except Exception as outside_exc:
                 st.session_state["latest_outside_rth_error"] = f"{type(outside_exc).__name__}: {outside_exc}"

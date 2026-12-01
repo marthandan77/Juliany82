@@ -221,8 +221,8 @@ def fetch_alpaca_ung_daily() -> FetchedFrame:
     return FetchedFrame(frame, _snapshot("UNG", url, raw, latest), raw)
 
 
-def fetch_alpaca_ung_intraday(*, days: int = 7) -> FetchedFrame:
-    """Fetch 1-minute consolidated UNG bars through the delayed snapshot cutoff.
+def fetch_alpaca_ung_intraday(*, days: int = 60) -> FetchedFrame:
+    """Fetch 1-hour consolidated UNG bars through the delayed cutoff.
 
     Fetch the latest available extended-hours observations through Alpaca's
     15-minute SIP delay without fixed clock windows.
@@ -234,7 +234,7 @@ def fetch_alpaca_ung_intraday(*, days: int = 7) -> FetchedFrame:
     ).isoformat()
     end = cutoff.isoformat()
     bars, raw, url = _request_bars({
-        "timeframe": "1Min",
+        "timeframe": "1Hour",
         "start": start,
         "end": end,
         "feed": "sip",
@@ -250,7 +250,7 @@ def fetch_alpaca_ung_intraday(*, days: int = 7) -> FetchedFrame:
     ]
     if current_pre.empty:
         raise DataValidationError("Alpaca returned no current extended-hours bars")
-    snapshot = _snapshot("UNG_1m_latest", url, raw, now_et.date())
+    snapshot = _snapshot("UNG_1h_latest", url, raw, now_et.date())
     return FetchedFrame(frame, snapshot, raw)
 
 

@@ -17,6 +17,7 @@ OUTSIDE_RTH_COLUMNS = (
     "ung_premarket_mid_return", "ung_premarket_mid_range_pct", "ung_premarket_mid_volume_ratio",
     "ung_premarket_1h_return", "ung_premarket_1h_range_pct", "ung_premarket_1h_volume_ratio",
     "ung_premarket_latest_return", "ung_premarket_latest_range_pct", "ung_premarket_latest_volume_ratio",
+    "ung_hourly_latest_return", "ung_hourly_latest_range_pct", "ung_hourly_latest_volume_ratio",
 )
 
 
@@ -94,17 +95,29 @@ def build_current_outside_rth_snapshot(
     latest_return = last_pre_price / reference_close - 1.0
     latest_range = (float(current_pre["high"].max()) - float(current_pre["low"].min())) / reference_close
     latest_volume = current_pre_volume / prior_pre_volume if prior_pre_volume > 0 else None
+    hourly_latest_return = None
+    hourly_latest_range = None
+    hourly_latest_volume = None
+    if len(current_pre) >= 2:
+        previous_hour = current_pre.iloc[-2]
+        latest_hour = current_pre.iloc[-1]
+        hourly_latest_return = float(latest_hour["close"]) / float(previous_hour["close"]) - 1.0
+        hourly_latest_range = (float(latest_hour["high"]) - float(latest_hour["low"])) / reference_close
+        hourly_latest_volume = float(latest_hour["volume"]) / max(float(previous_hour["volume"]), 1e-12)
     values = {
         "origin_session": origin.date().isoformat(),
         "target_session": target_date.isoformat(),
         "snapshot_slot": snapshot_slot,
         "available_at": min(current_pre.index[-1] + pd.Timedelta(minutes=1), cutoff).isoformat(),
-        "source": "alpaca_sip_1m_extended",
+        "source": "alpaca_sip_1h_extended",
         f"ung_premarket_{slot_prefix}_last_price": last_pre_price,
         "ung_after_hours_last_price": float(previous_post["close"].iloc[-1]) if not previous_post.empty else None,
         f"ung_premarket_{slot_prefix}_return": last_pre_price / reference_close - 1.0,
         f"ung_premarket_{slot_prefix}_range_pct": (float(current_pre["high"].max()) - float(current_pre["low"].min())) / reference_close,
         f"ung_premarket_{slot_prefix}_volume_ratio": current_pre_volume / prior_pre_volume if prior_pre_volume > 0 else None,
+        "ung_hourly_latest_return": hourly_latest_return,
+        "ung_hourly_latest_range_pct": hourly_latest_range,
+        "ung_hourly_latest_volume_ratio": hourly_latest_volume,
         # Retain the old names as aliases so existing ML formulas keep working.
         "ung_premarket_mid_return": latest_return,
         "ung_premarket_mid_range_pct": latest_range,
@@ -125,7 +138,7 @@ def outside_rth_frame(records: list[dict[str, Any]]) -> pd.DataFrame:
         return pd.DataFrame(columns=list(OUTSIDE_RTH_COLUMNS), index=pd.DatetimeIndex([], name="session"))
     merged: dict[pd.Timestamp, dict[str, Any]] = {}
     for record in sorted(records, key=lambda row: str(row.get("available_at", ""))):
-        if record.get("source") != "alpaca_sip_1m_extended":
+        if record.get("source") not in {"alpaca_sip_1m_extended", "alpaca_sip_1h_extended"}:
             continue
         origin = pd.Timestamp(record["origin_session"]).normalize()
         row = merged.setdefault(origin, {})
