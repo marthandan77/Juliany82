@@ -25,6 +25,12 @@ def home():
     feed = request.args.get("feed", "iex").lower()
     if feed not in {"iex", "sip"}:
         feed = "iex"
+    missing = [name for name in ("ALPACA_API_KEY", "ALPACA_SECRET_KEY") if not os.getenv(name, "").strip()]
+    if missing:
+        return render_template_string(
+            PAGE, feed=feed, status=None, price=None, headers=[], rows=[],
+            error="Missing Render environment variable(s): " + ", ".join(missing),
+        )
     try:
         fetched = fetch_alpaca_ung(os.getenv("ALPACA_API_KEY", ""), os.getenv("ALPACA_SECRET_KEY", ""), feed=feed)
         forecasts = generate_rolling_forecasts(fetched.frame, context=None, model_names=("catboost", "bayesian_dynamic_selection"))
