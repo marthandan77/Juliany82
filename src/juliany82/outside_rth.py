@@ -98,7 +98,7 @@ def build_current_outside_rth_snapshot(
         "origin_session": origin.date().isoformat(),
         "target_session": target_date.isoformat(),
         "snapshot_slot": snapshot_slot,
-        "available_at": min(last_bar_end, cutoff).isoformat(),
+        "available_at": min(current_pre.index[-1] + pd.Timedelta(minutes=1), cutoff).isoformat(),
         "source": "alpaca_sip_1m_extended",
         f"ung_premarket_{slot_prefix}_last_price": last_pre_price,
         "ung_after_hours_last_price": float(previous_post["close"].iloc[-1]) if not previous_post.empty else None,
