@@ -19,6 +19,12 @@ Each newly issued forecast also stores per-feature contributions to its expected
 - **Henry Hub spot:** daily EIA spot history, lagged one UNG session before inclusion as model context. It is a spot price, not the NYMEX futures curve.
 - **Yang–Zhang volatility:** 5/10/20-session OHLC volatility estimates are included as range-width context features; they estimate volatility, not direction.
 - **News:** cached seven-day GDELT UNG/natural-gas headlines are shown for research context only and are not model features.
+
+## ML data contract
+
+Forecast features are point-in-time rows: every value must have been available by the forecast origin. Alpaca intraday, quote, trade, and extended-hours observations are aggregated into returns, ranges, VWAP distance, relative volume, spread, quote imbalance, and gap features before entering the models. Raw tick and quote rows are not fed directly into the models.
+
+Feature groups are kept separate for auditability: daily price, intraday, bid/ask, pre/post-market, Henry Hub, storage, and current futures-curve data. Each external observation carries an `available_at` timestamp; joins must not use values released after the forecast origin. Missing feeds remain missing and are not backfilled from future observations.
 - **Pipeline notices:** not connected yet. Public pipeline postings need a reviewed source list and format-specific collectors before they can be used as model inputs.
 
 EIA estimates are subject to revision. A GitHub Actions collector saves normalized snapshots under `data/raw/eia_storage/` on weekdays after the normal report time, starting when this project is enabled. Earlier history from the API/workbook is the latest available vintage, not a complete archive of what was known at every past date. The forecasting run does not yet reconstruct its historical training features from archived vintages. Storage availability timestamps use the normal Thursday 10:30 a.m. Eastern release schedule; holiday changes can differ.
